@@ -44,6 +44,7 @@ services:
         required: false
     environment:
       - AP_CONTAINER_TYPE=WORKER
+      - AP_PORT=80
     # Allows in-flight flows to finish gracefully on stop: AP_FLOW_TIMEOUT_SECONDS + 105s.
     stop_grace_period: 705s
     deploy:
