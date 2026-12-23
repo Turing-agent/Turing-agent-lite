@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "id": "turing-agent-lite",
+  "name": "Turing-Agent Lite",
+  "version": "1.0.0",
+  "type": "cross-repo-plugin",
+  "repository": "Turing-agent/Turing-agent-lite",
+  "ref": "main",
+  "description": "Standalone RepoOwl cross-repo plugin for Jira ticket bridging, GitHub Discussions triage, TinyFish live bug reproduction, and automated PR resolution. Delegates duplicate detection and cross-issue context to RepoOwl Core.",
+  "capabilities": [
+    "jira-integration",
+    "discussion-triage",
+    "tinyfish-live-bug-reproduction",
+    "automated-pr-resolution"
+  ],
+  "delegates_to_core": [
+    "duplicate-detection",
+    "cross-issue-context"
+  ],
+  "contract": {
+    "comment_marker": "<!-- turing-bot -->",
+    "progress_marker": "<!-- turing-bot-progress -->",
+    "reads_core_marker": "<!-- repoowl-analysis -->",
+    "bridge_module": "tasks/repoowl_bridge.py"
+  },
+  "orchestration": {
+    "default_engine": "github-actions",
+    "orchestrator_script": ".github/scripts/turing-orchestrator.js",
+    "reusable_plugin_workflow": "Turing-agent/Turing-agent-lite/.github/workflows/turing-plugin.yml@main",
+    "reusable_keep_alive_workflow": "Turing-agent/Turing-agent-lite/.github/workflows/turing-keep-alive.yml@main",
+    "optional_self_hosted_engine": "activepieces",
+    "optional_self_hosted_version": "0.95.0",
+    "compose_path": "activepieces/docker-compose.yml",
+    "flows_dir": "activepieces/flows"
+  },
+  "required_inputs_or_vars": [
+    "TURING_BACKEND_URL"
+  ],
+  "optional_secrets": [
+    "TURING_BACKEND_URL",
+    "TURING_GITHUB_TOKEN",
+    "TURING_WEBHOOK_SECRET",
+    "ACTIVEPIECES_GITHUB_WEBHOOK_URL"
+  ]
+}

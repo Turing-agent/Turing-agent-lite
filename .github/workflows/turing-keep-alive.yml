@@ -1,0 +1,41 @@
+name: Turing-Agent Lite Keep-Alive (Reusable)
+
+# Zero-cost keep-alive ping to keep the Turing FastAPI backend (e.g. Render Free)
+# warm 24/7 with no laptop or external cron service required.
+# Safely no-ops if TURING_BACKEND_URL is unset.
+
+on:
+  workflow_call:
+    inputs:
+      backend_url:
+        description: 'Turing FastAPI backend base URL (falls back to TURING_BACKEND_URL secret)'
+        required: false
+        type: string
+        default: ''
+    secrets:
+      TURING_BACKEND_URL:
+        required: false
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping-backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      TURING_BACKEND_URL: ${{ inputs.backend_url || vars.TURING_BACKEND_URL || secrets.TURING_BACKEND_URL }}
+
+    steps:
+      - name: Ping Turing backend if configured
+        run: |
+          if [ -z "$TURING_BACKEND_URL" ]; then
+            echo "TURING_BACKEND_URL is not set — keep-alive skipped."
+            exit 0
+          fi
+          BASE_URL="${TURING_BACKEND_URL%/}"
+          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 25 "${BASE_URL}/" || echo "000")
+          echo "Keep-alive ping to ${BASE_URL}/ returned HTTP ${STATUS}"
