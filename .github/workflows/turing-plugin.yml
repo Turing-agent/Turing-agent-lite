@@ -1,22 +1,9 @@
-name: Turing-Agent Lite Plugin (Reusable)
+name: Turing-Agent Lite Plugin
 
-# Reusable cross-repo GitHub Actions plugin workflow for Turing-agent/Turing-agent-lite.
-# Call this workflow from any repository (e.g. RepoOwl-core, eventyay_Sandbox) with:
-#
-#   jobs:
-#     turing-plugin:
-#       permissions:
-#         contents: read
-#         issues: write
-#         pull-requests: write
-#         discussions: write
-#       uses: Turing-agent/Turing-agent-lite/.github/workflows/turing-plugin.yml@main
-#       with:
-#         backend_url: ${{ vars.TURING_BACKEND_URL }}
-#       secrets:
-#         TURING_BACKEND_URL: ${{ secrets.TURING_BACKEND_URL }}
-#         TURING_GITHUB_TOKEN: ${{ secrets.TURING_GITHUB_TOKEN }}
-#         TURING_WEBHOOK_SECRET: ${{ secrets.TURING_WEBHOOK_SECRET }}
+# Internal GitHub Actions orchestrator for Turing-agent/Turing-agent-lite.
+# Linked from Turing-agent/RepoOwl-core so plugin source code stays outside
+# the core repository. Target repositories continue to be initialized via
+# Turing-agent's own npm/npx installer (bin/turing.js).
 
 on:
   workflow_call:

@@ -1,39 +1,9 @@
 <div align="center">
 
-  <h1 align="center">Turing-Agent Lite 🐟 (Cross-Repo RepoOwl Plugin)</h1>
+  <h1 align="center">Turing-Agent Lite 🐟</h1>
 
-> **Standalone Plugin Edition:** This repository (`Turing-agent/Turing-agent-lite`) packages Turing-Agent as an independent, cross-repo plugin for **RepoOwl Core**. Duplicate detection and cross-issue context are delegated to RepoOwl Core (`<!-- repoowl-analysis -->`) via [`tasks/repoowl_bridge.py`](tasks/repoowl_bridge.py), and workflows run at **\$0/month** on GitHub Actions via reusable `workflow_call` (with optional self-hosted Activepieces inside [`activepieces/`](activepieces/README.md)).
-
-### Connect Cross-Repo (No Vendoring Needed)
-
-Add `.github/workflows/turing-plugin.yml` to any repository (for example `Turing-agent/RepoOwl-core`):
-
-```yaml
-name: Turing Agent Plugin Bridge
-on:
-  discussion:
-    types: [created]
-  discussion_comment:
-    types: [created]
-  workflow_dispatch:
-
-jobs:
-  turing-plugin:
-    permissions:
-      contents: read
-      issues: write
-      pull-requests: write
-      discussions: write
-    uses: Turing-agent/Turing-agent-lite/.github/workflows/turing-plugin.yml@main
-    with:
-      backend_url: ${{ vars.TURING_BACKEND_URL }}
-    secrets:
-      TURING_BACKEND_URL: ${{ secrets.TURING_BACKEND_URL }}
-      TURING_GITHUB_TOKEN: ${{ secrets.TURING_GITHUB_TOKEN }}
-      TURING_WEBHOOK_SECRET: ${{ secrets.TURING_WEBHOOK_SECRET }}
-```
-
-See [`plugin.json`](plugin.json) for the full plugin contract.
+> **Plugin repository for [`Turing-agent/RepoOwl-core`](https://github.com/Turing-agent/RepoOwl-core).**  
+> This repo holds the `Turing-Agent Lite` plugin codebase separately so `RepoOwl-core` stays lightweight and modular (with `plugins/Turing-agent/` gitignored there). Duplicate detection and cross-issue context are delegated to RepoOwl Core (`<!-- repoowl-analysis -->`) via [`tasks/repoowl_bridge.py`](tasks/repoowl_bridge.py). Repository initialization uses Turing-Agent's own `npx`/`npm` installer (`bin/turing.js`). See [`plugin.json`](plugin.json) for the plugin contract.
 
 ---
 
