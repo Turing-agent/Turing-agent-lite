@@ -12,7 +12,7 @@ services:
     container_name: turing-activepieces-app
     restart: unless-stopped
     ports:
-      - "${AP_PORT:-8080}:80"
+      - "${AP_HOST_PORT:-8080}:80"
     depends_on:
       postgres:
         condition: service_healthy
@@ -23,6 +23,7 @@ services:
         required: false
     environment:
       - AP_CONTAINER_TYPE=APP
+      - AP_PORT=80
     volumes:
       - ./cache:/usr/src/app/cache
     networks:
