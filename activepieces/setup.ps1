@@ -46,7 +46,7 @@ if (-not (Test-Path $EnvFile)) {
     Set-Content -Path $EnvFile -Value $content -Encoding UTF8 -NoNewline
     Write-Host "[Activepieces] Created $EnvFile (gitignored)." -ForegroundColor Green
 } else {
-    Write-Host "[Activepieces] Existing .env found — keeping current secrets." -ForegroundColor Gray
+    Write-Host "[Activepieces] Existing .env found - keeping current secrets." -ForegroundColor Gray
 }
 
 if ($SkipStart) {

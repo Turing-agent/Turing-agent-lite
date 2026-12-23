@@ -20,7 +20,7 @@ if (-not (Test-Path $EnvFile)) {
     Set-Content -Path $EnvFile -Value $content -Encoding UTF8 -NoNewline
     Write-Host "[Crawl4AI] Created $EnvFile with generated CRAWL4AI_API_TOKEN (gitignored)." -ForegroundColor Green
 } else {
-    Write-Host "[Crawl4AI] Existing .env found — keeping current token." -ForegroundColor Gray
+    Write-Host "[Crawl4AI] Existing .env found - keeping current token." -ForegroundColor Gray
 }
 
 if ($SkipStart) {
