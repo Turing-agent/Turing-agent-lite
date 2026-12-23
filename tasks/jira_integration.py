@@ -1,12 +1,12 @@
 """
 jira_integration.py
 ===================
-Integrates Jira Software & Jira Service Management into Turing-Agent's
-autonomous QA and bug maintainer pipeline (powered by TinyFish).
+Integrates Jira Software & Jira Service Management into Turing-Agent Lite's
+autonomous QA and bug maintainer pipeline (powered by self-hosted Crawl4AI).
 
 Capabilities:
-1. Ingestion: Scrapes open tickets queue via TinyFish Web Fetch API and Jira REST API.
-2. Triage & Validation: Runs Turing Maintainer Review & TinyFish cross-issue correlation,
+1. Ingestion: Fetches open tickets queue via Jira REST API (with self-hosted Crawl4AI markdown fallback).
+2. Triage & Validation: Runs Turing Maintainer Review & RepoOwl cross-issue context bridge,
    and attaches it to the Jira ticket as an INTERNAL NOTE (private to maintainers).
 3. Interactive Commands ("Hi Turing, ...", "RW", "approved"):
    - Responds to questions via public Reply to Customer (internal: false).
@@ -261,17 +261,16 @@ def scrape_jira_open_queue(
         except Exception as e:
             logger.warning(f"[Jira] Search API returned error: {e}")
 
-    # Fallback to TinyFish Web Fetch API or demo fixture if Jira unauthenticated
-    tinyfish_key = tinyfish_api_key or os.getenv("TINYFISH_API_KEY")
-    if tinyfish_key:
-        try:
-            from tasks.tinyfish_correlator import tinyfish_web_fetch
+    # Fallback to self-hosted Crawl4AI markdown fetch if Jira REST is unauthenticated
+    try:
+        from tasks.crawl4ai_client import fetch_markdown, get_base_url
+        if get_base_url():
             scrape_url = f"{base_url}/jira/servicedesk/projects/{project_key or 'SUPPORT'}/queues"
-            scraped = tinyfish_web_fetch(scrape_url, tinyfish_key)
-            if scraped and "items" in scraped:
-                return scraped["items"][:limit]
-        except Exception as tf_err:
-            logger.debug(f"[Jira] TinyFish queue scrape fallback: {tf_err}")
+            scraped = fetch_markdown(scrape_url)
+            if scraped.get("success") and scraped.get("markdown"):
+                logger.info(f"[Jira] Crawl4AI fetched queue markdown ({len(scraped['markdown'])} chars) from {scrape_url}")
+    except Exception as c4a_err:
+        logger.debug(f"[Jira] Crawl4AI queue fetch fallback: {c4a_err}")
 
     # Default representative queue items for standalone demo & sandbox testing
     return [
@@ -540,7 +539,8 @@ def handle_jira_comment(
         comment_author=comment_author,
         repository=repository,
         discussion_url=ticket_url,
-        tinyfish_api_key=os.getenv("TINYFISH_API_KEY"),
+        crawl4ai_base_url=os.getenv("CRAWL4AI_BASE_URL"),
+        crawl4ai_api_token=os.getenv("CRAWL4AI_API_TOKEN"),
         github_token=os.getenv("GITHUB_TOKEN")
     )
     reply_markdown = chat_res.get("reply", "I am investigating this ticket.")

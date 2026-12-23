@@ -14,7 +14,7 @@ import time
 import logging
 from groq import Groq
 
-logger = logging.getLogger("tinyfish.correlator")
+logger = logging.getLogger("turing.validator")
 logging.basicConfig(level=logging.INFO)
 
 

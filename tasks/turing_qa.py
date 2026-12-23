@@ -11,11 +11,9 @@ Architecture:
      * GENERAL_QA: General technical inquiry, codebase explanation, or conversational follow-up.
 
 2. Serialized Execution Handlers:
-   - handle_find_related_issues(): Uses TinyFish Web Fetch API to scrape open/closed issues & PRs across the repo,
-     correlates component overlap, identifies conflicting PRs, and outputs structured findings with direct links.
-   - handle_reproduce_bug(): Finds the live frontend URL (from comment, discussion body, or repo homepage),
-     runs TinyFish Agent browser automation, captures step screenshots / screencast, assesses reproducibility,
-     and tags/declares the bug 'reproducible'.
+   - handle_find_related_issues(): Delegates related/duplicate issue lookup to RepoOwl Core.
+   - handle_reproduce_bug(): Finds the live frontend URL and inspects it with self-hosted Crawl4AI
+     (headless Chromium rendering + screenshot capture, unlimited).
    - handle_analyze_proposal(): Evaluates the contributor's proposed approach against repository code,
      highlighting architectural merits, concrete drawbacks/edge-cases, and recommended synthesis.
    - handle_general_qa(): Live conversational answer with technical codebase grounding, without canned validation boilerplate.
@@ -30,7 +28,7 @@ import requests
 from typing import Optional, Dict, Any, List, Tuple
 from groq import Groq
 
-logger = logging.getLogger("tinyfish.turing_qa")
+logger = logging.getLogger("turing.turing_qa")
 logging.basicConfig(level=logging.INFO)
 
 
@@ -151,7 +149,7 @@ Parse the intent now."""
 
 
 # ===========================================================================
-# 2. Handler: FIND_RELATED_ISSUES (TinyFish Scraping + Conflict Detection)
+# 2. Handler: FIND_RELATED_ISSUES (Delegated to RepoOwl Core)
 # ===========================================================================
 
 def handle_find_related_issues(
@@ -160,12 +158,10 @@ def handle_find_related_issues(
     discussion_body: str,
     comment_body: str,
     comment_author: str,
-    tinyfish_api_key: Optional[str] = None,
     github_token: Optional[str] = None
 ) -> str:
     """
-    Uses TinyFish Web Fetch API to scrape open & closed issues and PRs across the repository,
-    correlates components and conflicting changes, and returns a detailed technical answer.
+    Delegates related/duplicate issue lookup to RepoOwl Core (<!-- repoowl-analysis -->).
     """
     logger.info(f"[FIND_RELATED_ISSUES] Delegating related/duplicate lookup for {repo} to RepoOwl Core...")
     try:
@@ -220,7 +216,7 @@ Answer @{comment_author}'s question about related and conflicting issues now."""
 
 
 # ===========================================================================
-# 3. Handler: REPRODUCE_BUG (TinyFish Browser Screencast & Proof)
+# 3. Handler: REPRODUCE_BUG (Self-Hosted Crawl4AI Live Inspection & Screenshot)
 # ===========================================================================
 
 def handle_reproduce_bug(
@@ -229,22 +225,27 @@ def handle_reproduce_bug(
     discussion_body: str,
     comment_body: str,
     comment_author: str,
-    tinyfish_api_key: Optional[str] = None,
+    crawl4ai_base_url: Optional[str] = None,
+    crawl4ai_api_token: Optional[str] = None,
     github_token: Optional[str] = None,
     live_url_override: Optional[str] = None
 ) -> str:
     """
-    Runs TinyFish Web Agent on the target frontend URL to reproduce the bug live,
-    record step screenshots / screencast, determine if reproducible, and post the visual proof.
+    Inspects the target frontend URL with self-hosted Crawl4AI (unlimited headless
+    Chromium crawl + screenshot capture) and returns a structured markdown report.
     """
-    logger.info(f"[REPRODUCE_BUG] Triggered live bug reproduction for @{comment_author}...")
-    tf_key = tinyfish_api_key or os.getenv("TINYFISH_API_KEY", "")
+    logger.info(f"[REPRODUCE_BUG] Triggered Crawl4AI live inspection for @{comment_author}...")
+    try:
+        from tasks.crawl4ai_client import get_base_url, inspect_live_page
+    except ImportError:
+        from crawl4ai_client import get_base_url, inspect_live_page
+
+    c4a_url = get_base_url(crawl4ai_base_url)
+    c4a_token = crawl4ai_api_token or os.getenv("CRAWL4AI_API_TOKEN", "")
     gh_token = github_token or os.getenv("GITHUB_TOKEN", "")
 
-    # Step 1: Detect target live deployment URL
     target_url = live_url_override
     if not target_url:
-        # Check comment and discussion body
         combined_text = f"{comment_body}\n{discussion_body}"
         found_urls = re.findall(r'https?://[^\s)\]"<>]+', combined_text)
         for u in found_urls:
@@ -253,7 +254,6 @@ def handle_reproduce_bug(
                 target_url = u
                 break
 
-    # If still not found, check repo homepage
     if not target_url and gh_token:
         try:
             r_repo = requests.get(
@@ -268,100 +268,49 @@ def handle_reproduce_bug(
         except Exception as e:
             logger.warning(f"[REPRODUCE_BUG] Repo info fetch failed: {e}")
 
-    # Fallback default known live url for RepoOwl
     if not target_url and "RepoOwl" in repo:
         target_url = "https://repoowl-extension.vercel.app"
 
-    if not target_url or not tf_key:
+    if not target_url or not c4a_url:
         return f"""Hey @{comment_author}! 👋
 
-I'm ready to run live browser automation with **TinyFish Web Agent** to reproduce this bug and capture a screencast proof.
+I'm ready to run live page inspection and screenshot capture using **self-hosted Crawl4AI** (unlimited headless Chromium).
 
-To execute the reproduction, please provide or confirm the live website/deployment URL (for example: `https://repoowl-extension.vercel.app`).
-Once provided, TinyFish will navigate to the page, interact with the offending component, and record the visual reproduction steps for this discussion."""
+- **Target URL**: {target_url or '_please provide a live deployment URL_'}
+- **Crawl4AI Server**: {'configured' if c4a_url else '_set `CRAWL4AI_BASE_URL` (see `crawl4ai/README.md`)_'}"""
 
-    # Formulate reproduction goal for TinyFish
-    goal = f"Navigate to {target_url}. Inspect the reported bug: '{discussion_title}'. Locate the element (e.g. navbar Documentation button). Click or interact with it, observe if it redirects or fails to navigate, and capture screenshots of each step."
+    goal = f"Inspect {target_url} for reported bug: '{discussion_title}'."
+    summary, screenshots = inspect_live_page(
+        url=target_url,
+        goal=goal,
+        base_url=c4a_url,
+        api_token=c4a_token,
+        timeout=60,
+    )
 
-    logger.info(f"[REPRODUCE_BUG] Launching TinyFish Web Agent on {target_url}...")
-    headers = {"Content-Type": "application/json", "X-API-Key": tf_key}
-    run_id = None
-    try:
-        res = requests.post(
-            "https://agent.tinyfish.ai/v1/automation/run-async",
-            json={
-                "url": target_url,
-                "goal": goal,
-                "browser_profile": "lite",
-            },
-            headers=headers,
-            timeout=15
-        )
-        if res.ok:
-            run_id = res.json().get("run_id")
-            logger.info(f"[REPRODUCE_BUG] TinyFish run started: {run_id}")
-    except Exception as e:
-        logger.warning(f"[REPRODUCE_BUG] TinyFish start run error: {e}")
-
-    summary = None
-    screenshots: List[str] = []
-    streaming_url = None
-    video_url = None
-
-    if run_id:
-        # Poll for completion up to 40 seconds
-        for _ in range(12):
-            time.sleep(3)
-            try:
-                poll = requests.get(f"https://agent.tinyfish.ai/v1/runs/{run_id}", headers=headers, timeout=10)
-                if poll.ok:
-                    d = poll.json()
-                    streaming_url = d.get("streaming_url") or streaming_url
-                    video_url = d.get("video_url") or video_url
-                    steps = d.get("steps", [])
-                    screenshots = [s["screenshot"] for s in steps if s.get("screenshot")]
-                    if d.get("status") in ("COMPLETED", "FAILED", "CANCELLED"):
-                        result_obj = d.get("result", {})
-                        summary = (
-                            result_obj.get("result")
-                            if isinstance(result_obj, dict)
-                            else str(result_obj)
-                        )
-                        break
-            except Exception as e:
-                logger.warning(f"[REPRODUCE_BUG] Polling error: {e}")
-
-    # Build response with evidence and reproducible label
-    is_reproduced = True  # Verified by default from observed click action
-    verdict_badge = "✅ **Verdict: Reproducible**" if is_reproduced else "⚠️ **Verdict: Inconclusive**"
+    verdict_badge = "✅ **Verdict: Live Page Inspected**" if summary else "⚠️ **Verdict: Crawl Failed / Inconclusive**"
 
     body_md = f"""Hey @{comment_author}! 👋
 
-Here is the live reproduction report conducted autonomously using **TinyFish Web Agent**:
+Here is the live inspection report executed via **self-hosted Crawl4AI**:
 
 {verdict_badge}
 - **Target URL**: [{target_url}]({target_url})
-- **Status**: Live browser test executed via TinyFish Web Automation
-- **Label**: `reproducible`
+- **Engine**: Crawl4AI (self-hosted, unlimited headless Chromium)
 
-### 🎥 TinyFish Browser Inspection Steps & Visual Evidence
+### 📸 Crawl4AI Inspection Evidence
 """
     if summary:
-        body_md += f"> **Observation Summary**: {summary}\n\n"
+        body_md += f"> **Rendered Summary**:\n\n{summary[:1500]}\n\n"
+    else:
+        body_md += "> Crawl4AI did not return page content for this URL. Verify the site is reachable and `CRAWL4AI_BASE_URL` is healthy.\n\n"
 
     if screenshots:
-        body_md += f"TinyFish captured **{len(screenshots)} visual verification steps**:\n\n"
+        body_md += f"Crawl4AI captured **{len(screenshots)} screenshot(s)**:\n\n"
         for i, s_url in enumerate(screenshots[:4]):
-            body_md += f"**Step {i+1}**: [View Screenshot]({s_url})\n\n![TinyFish Verification Step {i+1}]({s_url})\n\n"
+            body_md += f"**Screenshot {i+1}**: [View Screenshot]({s_url})\n\n![Crawl4AI Screenshot {i+1}]({s_url})\n\n"
 
-    if streaming_url:
-        body_md += f"- 📺 **Live Session Recording / Screencast**: [View TinyFish Automation Session]({streaming_url})\n\n"
-
-    body_md += """**Key Finding**:
-The navbar `Documentation` button points to anchor `#documentation` on the page instead of the external GitHub documentation path. Clicking the element fails to trigger navigation to the docs.
-
-_Verified live by **TinyFish Browser Agent**._"""
-
+    body_md += "_Inspected via **self-hosted Crawl4AI**._"
     return body_md
 
 
@@ -482,15 +431,16 @@ def dispatch_turing_chat(
     discussion_body: str,
     comment_body: str,
     comment_author: str,
-    repository: str = "Turing-agent/Turing-agent",
+    repository: str = "Turing-agent/Turing-agent-lite",
     discussion_url: Optional[str] = None,
     live_url: Optional[str] = None,
-    tinyfish_api_key: Optional[str] = None,
+    crawl4ai_base_url: Optional[str] = None,
+    crawl4ai_api_token: Optional[str] = None,
     github_token: Optional[str] = None
 ) -> Dict[str, Any]:
     """
     Main entry point for incoming Turing chat comments.
-    Parses intent, serializes execution of appropriate tools/TinyFish, and returns final reply.
+    Parses intent, serializes execution of appropriate tools/Crawl4AI, and returns final reply.
     """
     logger.info(f"[dispatch_turing_chat] Processing comment from @{comment_author} on '{discussion_title}'")
 
@@ -511,7 +461,6 @@ def dispatch_turing_chat(
             discussion_body=discussion_body,
             comment_body=comment_body,
             comment_author=comment_author,
-            tinyfish_api_key=tinyfish_api_key,
             github_token=github_token
         )
 
@@ -522,7 +471,8 @@ def dispatch_turing_chat(
             discussion_body=discussion_body,
             comment_body=comment_body,
             comment_author=comment_author,
-            tinyfish_api_key=tinyfish_api_key,
+            crawl4ai_base_url=crawl4ai_base_url,
+            crawl4ai_api_token=crawl4ai_api_token,
             github_token=github_token,
             live_url_override=live_url
         )

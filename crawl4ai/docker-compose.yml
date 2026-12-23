@@ -1,0 +1,49 @@
+# Self-hosted Crawl4AI (v0.9.6) for Turing-Agent Lite
+# Replaces TinyFish with unlimited, open-source headless Chromium crawling,
+# markdown extraction, and live screenshot capture.
+# Official source: https://github.com/unclecode/crawl4ai
+#
+# Quick start:
+#   PowerShell: .\setup.ps1
+#   Bash:       ./setup.sh
+
+services:
+  crawl4ai:
+    image: unclecode/crawl4ai:${CRAWL4AI_TAG:-0.9.6}
+    container_name: turing-crawl4ai
+    restart: unless-stopped
+    ports:
+      - "${CRAWL4AI_PORT:-11235}:11235"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - CRAWL4AI_API_TOKEN=${CRAWL4AI_API_TOKEN:-}
+      - CRAWL4AI_ALLOW_DEEP_CRAWL=${CRAWL4AI_ALLOW_DEEP_CRAWL:-false}
+    shm_size: "1gb"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/lib/redis:uid=999,gid=999,mode=0700
+      - /var/lib/crawl4ai/outputs:uid=999,gid=999,mode=0700
+      - /home/appuser/.crawl4ai:uid=999,gid=999,mode=0700
+      - /home/appuser/.cache/url_seeder:uid=999,gid=999,mode=0700
+      - /home/appuser/.gunicorn:uid=999,gid=999,mode=0700
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+          pids: 512
+        reservations:
+          memory: 1G
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11235/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    user: "appuser"

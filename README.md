@@ -234,9 +234,10 @@ Create a `.env` file in the root directory:
 GROQ_API_KEY=gsk_your_free_groq_key
 GROQ_MODEL=openai/gpt-oss-120b
 
-# TinyFish (Set mock=true to develop locally without paid credits!)
-TINYFISH_MOCK=true
-TINYFISH_API_KEY=mock-dev-key
+# Crawl4AI (self-hosted, unlimited — see crawl4ai/README.md)
+CRAWL4AI_MOCK=true
+CRAWL4AI_BASE_URL=http://localhost:11235
+CRAWL4AI_API_TOKEN=
 
 # GitHub Token (Optional for read-only local testing; required for live issue creation)
 GITHUB_TOKEN=ghp_your_github_pat
@@ -489,8 +490,9 @@ This script exercises:
 | :--- | :--- | :---: | :--- |
 | `GROQ_API_KEY` | Groq Cloud API key for fast LLM inference | **Required** | Free key at [console.groq.com](https://console.groq.com) |
 | `GROQ_MODEL` | LLM model identifier on Groq | Optional | `openai/gpt-oss-120b` |
-| `TINYFISH_MOCK` | Enable local mock mode (no paid TinyFish credits needed) | Optional | `true` (set `false` for live web fetch) |
-| `TINYFISH_API_KEY` | TinyFish API key | Optional | Needed only when `TINYFISH_MOCK=false` |
+| `CRAWL4AI_BASE_URL` | Self-hosted Crawl4AI server URL (replaces TinyFish, unlimited) | Optional | `http://localhost:11235` |
+| `CRAWL4AI_API_TOKEN` | Bearer token for your Crawl4AI server | Optional | Recommended on public cloud |
+| `CRAWL4AI_MOCK` | Skip live HTTP crawling during local dev | Optional | `false` |
 | `GITHUB_TOKEN` | GitHub PAT with repo/issues permissions | Recommended | Required to create real GitHub issues/PRs |
 | `JIRA_EMAIL` | Jira Service Management user email | Optional | Used for live Jira API integration |
 | `JIRA_API_TOKEN` | Jira REST API token | Optional | Used for live Jira API integration |
@@ -549,7 +551,7 @@ curl -X POST http://127.0.0.1:8000/raise-issue-only \
 - 🔀 **Pull Requests, Never Direct Merges**: Any automated code repair produces a reviewable Pull Request; code is never merged into the base branch automatically.
 - 🤝 **Attribution**: Commits credit the original complaint reporter with co-author metadata.
 - 🛡️ **Size & Context Safety**: Issue synthesis strictly enforces a 2,500-character safety limit to prevent unbounded LLM hallucination and ensure clean markdown formatting.
-- 🧪 **Offline Mocking**: `TINYFISH_MOCK=true` allows safe development and testing without accidental API calls or costs.
+- Note: **Crawl4AI** (`crawl4ai/docker-compose.yml`) replaces TinyFish for live page inspection, markdown extraction, and screenshots with zero credit limits.
 
 ---
 

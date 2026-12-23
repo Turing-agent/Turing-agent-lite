@@ -1,5 +1,5 @@
 """
-TinyFish / Turing-agent - Autonomous GitHub QA Agent Backend
+Turing-Agent Lite - Autonomous GitHub QA Agent Backend (powered by self-hosted Crawl4AI)
 Phase 2 Investigation Architecture & Phase 3 Response Orchestrator
 
 Run the server locally on port 8000 using:
@@ -52,6 +52,7 @@ try:
         analyze_root_cause,
         RootCauseAnalysisResult
     )
+    from tasks.crawl4ai_client import inspect_live_page
     from tasks.tinyfish_correlator import (
         generate_turing_validation,
     )
@@ -88,6 +89,7 @@ except ImportError:
         analyze_root_cause,
         RootCauseAnalysisResult
     )
+    from crawl4ai_client import inspect_live_page
     from tinyfish_correlator import (
         generate_turing_validation,
     )
@@ -111,12 +113,12 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 )
-logger = logging.getLogger("tinyfish.main")
+logger = logging.getLogger("turing.main")
 
 app = FastAPI(
-    title="TinyFish Autonomous QA Agent",
-    description="Webhook receiver and autonomous investigation orchestrator for n8n pipeline",
-    version="2.0.0"
+    title="Turing-Agent Lite Autonomous QA Agent",
+    description="Webhook receiver and autonomous investigation orchestrator powered by self-hosted Crawl4AI",
+    version="2.1.0"
 )
 
 app.add_middleware(
@@ -371,8 +373,9 @@ def accept_turing_invite():
 
 
 
+@app.post("/run-crawl4ai")
 @app.post("/run-tinyfish")
-async def run_tinyfish(payload: RunTinyFishPayload):
+async def run_crawl4ai(payload: RunTinyFishPayload):
     """
     Main webhook receiver endpoint for n8n orchestration pipeline.
     Orchestrates Phase 2.1 -> Phase 2.2 -> Phase 2.3 -> Phase 2.4 -> Markdown Report.
@@ -886,48 +889,15 @@ def _extract_live_url(text: str) -> Optional[str]:
     return None
 
 
-def _run_tinyfish_inspection(url: str, goal: str, api_key: str) -> tuple[Optional[str], list[str]]:
-    """Runs TinyFish web agent on the target URL to observe the live bug state and capture screenshots."""
-    import time
-    try:
-        logger.info(f"[TinyFish Inspection] Running agent on live URL: {url}...")
-        headers = {"Content-Type": "application/json", "X-API-Key": api_key}
-        res = requests.post(
-            "https://agent.tinyfish.ai/v1/automation/run-async",
-            json={
-                "url": url,
-                "goal": goal,
-                "browser_profile": "lite",
-            },
-            headers=headers,
-            timeout=15
-        )
-        if not res.ok:
-            logger.warning(f"[TinyFish Inspection] Start failed: {res.status_code} {res.text}")
-            return None, []
-
-        run_id = res.json().get("run_id")
-        logger.info(f"[TinyFish Inspection] Started run {run_id}. Polling...")
-
-        for _ in range(15):
-            time.sleep(2)
-            poll = requests.get(f"https://agent.tinyfish.ai/v1/runs/{run_id}", headers=headers, timeout=10)
-            if poll.ok:
-                data = poll.json()
-                if data.get("status") in ("COMPLETED", "FAILED", "CANCELLED"):
-                    result_obj = data.get("result", {})
-                    summary = (
-                        result_obj.get("result")
-                        if isinstance(result_obj, dict)
-                        else str(result_obj)
-                    )
-                    steps = data.get("steps", [])
-                    screenshots = [s["screenshot"] for s in steps if s.get("screenshot")]
-                    logger.info(f"[TinyFish Inspection] Done! Found {len(screenshots)} screenshots.")
-                    return summary, screenshots
-    except Exception as e:
-        logger.warning(f"[TinyFish Inspection] Exception during run: {e}")
-    return None, []
+def _run_crawl4ai_inspection(url: str, goal: str) -> tuple[Optional[str], list[str]]:
+    """Inspects the live URL using self-hosted Crawl4AI (unlimited headless Chromium)."""
+    return inspect_live_page(
+        url=url,
+        goal=goal,
+        base_url=os.getenv("CRAWL4AI_BASE_URL"),
+        api_token=os.getenv("CRAWL4AI_API_TOKEN"),
+        timeout=60,
+    )
 
 
 def _generate_contribution_setup_fix(existing_readme: str = "") -> list[FileChange]:
@@ -1105,7 +1075,7 @@ def _call_groq_for_fix(
         f"## GitHub Issue #{issue_number}: {issue_title}\n\n"
         f"**Repository**: `{repo}`\n"
         + (f"**Source Discussion**: {discussion_url}\n" if discussion_url else "")
-        + (f"\n### 🐟 TinyFish Web Agent Live Observation:\n{tinyfish_observation}\n\n" if tinyfish_observation else "")
+        + (f"\n### 🕷️ Crawl4AI Live Page Observation:\n{tinyfish_observation}\n\n" if tinyfish_observation else "")
         + f"\n### Issue Description:\n{issue_body}\n\n"
         "---\n\n"
         "### Repository Source Files:\n\n"
@@ -1253,21 +1223,19 @@ def resolve_issue(payload: ResolveIssuePayload):
             )
         )
 
-        # Step 2: TinyFish Web Agent Live Site Inspection (if live URL found)
-        tinyfish_key = os.getenv("TINYFISH_API_KEY")
+        # Step 2: Self-hosted Crawl4AI Live Site Inspection (if live URL found)
         live_target_url = payload.live_url or _extract_live_url(payload.issue_body)
-        tf_summary = None
-        tf_screenshots = []
+        crawl_summary = None
+        crawl_screenshots = []
 
-        if live_target_url and tinyfish_key:
+        if live_target_url and os.getenv("CRAWL4AI_BASE_URL"):
             goal_prompt = (
                 f"Verify bug on {live_target_url}. Bug: {payload.issue_title}. "
                 "Observe page contents, navigation, buttons, and note any error banners or unexpected states."
             )
-            tf_summary, tf_screenshots = _run_tinyfish_inspection(
+            crawl_summary, crawl_screenshots = _run_crawl4ai_inspection(
                 url=live_target_url,
                 goal=goal_prompt,
-                api_key=tinyfish_key,
             )
 
         # Step 3: Call Groq LLM for surgical code fix
@@ -1278,7 +1246,7 @@ def resolve_issue(payload: ResolveIssuePayload):
             repo=payload.repo_full_name,
             file_contents=file_contents,
             discussion_url=payload.discussion_url,
-            tinyfish_observation=tf_summary,
+            tinyfish_observation=crawl_summary,
         )
 
         # Step 3.1: Guardrail against accidental excessive code deletion
@@ -1358,8 +1326,8 @@ def resolve_issue(payload: ResolveIssuePayload):
             "files_changed": len(result.changes),
             "changed_paths": [c.path for c in result.changes],
             "files_analyzed": len(file_contents),
-            "tinyfish_summary": tf_summary,
-            "tinyfish_screenshots": tf_screenshots,
+            "crawl4ai_summary": crawl_summary,
+            "crawl4ai_screenshots": crawl_screenshots,
             "live_url": live_target_url,
             "progress_comment_id": payload.progress_comment_id,
             "author": author,
@@ -1499,7 +1467,7 @@ def triage_discussion(payload: TriageDiscussionPayload):
         return {
             "status": "success",
             "validation_comment": validation_comment,
-            "tinyfish_correlation_comment": correlation_report,
+            "correlation_comment": correlation_report,
             "scraped_issues_count": len(repoowl_insights)
         }
 
@@ -1553,10 +1521,11 @@ def chat_turing(payload: ChatTuringPayload):
             discussion_body=payload.discussion_body,
             comment_body=payload.comment_body,
             comment_author=payload.comment_author,
-            repository=payload.repository or "Turing-agent/Turing-agent",
+            repository=payload.repository or "Turing-agent/Turing-agent-lite",
             discussion_url=payload.discussion_url,
             live_url=payload.live_url,
-            tinyfish_api_key=os.getenv("TINYFISH_API_KEY"),
+            crawl4ai_base_url=os.getenv("CRAWL4AI_BASE_URL"),
+            crawl4ai_api_token=os.getenv("CRAWL4AI_API_TOKEN"),
             github_token=os.getenv("GITHUB_TOKEN")
         )
         return result

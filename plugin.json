@@ -9,11 +9,11 @@
   "package": "github:Turing-agent/Turing-agent-lite",
   "install_cli": "npx github:Turing-agent/Turing-agent-lite",
   "ref": "main",
-  "description": "Modular Turing-Agent plugin repository for RepoOwl Core (split out to keep RepoOwl-core lightweight). Handles Jira ticket bridging, GitHub Discussions triage, TinyFish live bug reproduction, and automated PR resolution, while delegating duplicate detection and cross-issue context to RepoOwl Core. Target repo setup uses Turing-Agent's own npm/npx CLI (bin/turing.js).",
+  "description": "Modular Turing-Agent plugin repository for RepoOwl Core (split out to keep RepoOwl-core lightweight). Handles Jira ticket bridging, GitHub Discussions triage, self-hosted Crawl4AI live page inspection, and automated PR resolution, while delegating duplicate detection and cross-issue context to RepoOwl Core. Target repo setup uses Turing-Agent's own npm/npx CLI (bin/turing.js).",
   "capabilities": [
     "jira-integration",
     "discussion-triage",
-    "tinyfish-live-bug-reproduction",
+    "crawl4ai-live-page-inspection",
     "automated-pr-resolution"
   ],
   "delegates_to_core": [
@@ -36,6 +36,12 @@
     "compose_path": "activepieces/docker-compose.yml",
     "flows_dir": "activepieces/flows"
   },
+  "scraper": {
+    "engine": "crawl4ai",
+    "version": "0.9.6",
+    "compose_path": "crawl4ai/docker-compose.yml",
+    "env_vars": ["CRAWL4AI_BASE_URL", "CRAWL4AI_API_TOKEN", "CRAWL4AI_MOCK"]
+  },
   "required_inputs_or_vars": [
     "TURING_BACKEND_URL"
   ],
@@ -43,6 +49,8 @@
     "TURING_BACKEND_URL",
     "TURING_GITHUB_TOKEN",
     "TURING_WEBHOOK_SECRET",
+    "CRAWL4AI_BASE_URL",
+    "CRAWL4AI_API_TOKEN",
     "ACTIVEPIECES_GITHUB_WEBHOOK_URL"
   ]
 }

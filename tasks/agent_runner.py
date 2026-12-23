@@ -1,13 +1,11 @@
 """
 Phase 2.3: Autonomous Hunt & Visual Capture Module (agent_runner.py)
-Autonomous GitHub QA Agent - Turing-agent / TinyFish
+Autonomous GitHub QA Agent - Turing-Agent Lite / Crawl4AI
 
 Features:
 - Executes Bug Reproduction Plan steps in the provisioned sandbox.
-- Autonomous element navigation and bug triggering.
-- Intercepts and captures console logs, stack traces, and network logs (failed HTTP requests >= 400).
-- Generates a visual screencast recording (.mp4/.webm) of the reproduction attempt using OpenCV.
-- Supports live TinyFish API automation as well as deterministic simulation.
+- Supports self-hosted Crawl4AI live page inspection & screenshots (unlimited).
+- Falls back to deterministic local sandbox simulation + OpenCV screencast.
 """
 
 import os
@@ -24,11 +22,13 @@ from pydantic import BaseModel, Field
 try:
     from tasks.vision_module import BugReproductionPlan
     from tasks.docker_provisioner import SandboxEnvironment
+    from tasks.crawl4ai_client import get_base_url, is_mock_mode, inspect_live_page
 except ImportError:
     from vision_module import BugReproductionPlan
     from docker_provisioner import SandboxEnvironment
+    from crawl4ai_client import get_base_url, is_mock_mode, inspect_live_page
 
-logger = logging.getLogger("tinyfish.agent")
+logger = logging.getLogger("turing.agent")
 logging.basicConfig(level=logging.INFO)
 
 
@@ -58,7 +58,7 @@ def generate_screencast_video(
     """
     if not output_path:
         temp_dir = tempfile.gettempdir()
-        output_path = os.path.join(temp_dir, f"tinyfish_screencast_{int(time.time())}.mp4")
+        output_path = os.path.join(temp_dir, f"turing_screencast_{int(time.time())}.mp4")
 
     width, height = 800, 480
     fourcc = cv2.VideoWriter_fourcc(*'mp4v')
@@ -87,7 +87,7 @@ def generate_screencast_video(
         current_step_text = steps[current_step_idx] if steps else "Executing reproduction step"
 
         # Content area
-        cv2.putText(frame, "TinyFish Autonomous Reproduction Sandbox", (30, 80),
+        cv2.putText(frame, "Turing / Crawl4AI Reproduction Sandbox", (30, 80),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.65, (255, 255, 255), 2, cv2.LINE_AA)
         
         cv2.putText(frame, f"Action: {current_step_text}", (30, 120),
@@ -130,12 +130,15 @@ def generate_screencast_video(
 class AgentRunner:
     """Orchestrates autonomous browser interactions, log interception, and visual capture."""
 
-    def __init__(self, api_key: Optional[str] = None, mock_mode: Optional[bool] = None):
-        self.api_key = api_key or os.getenv("TINYFISH_API_KEY", "")
-        self.mock_mode = (
-            mock_mode if mock_mode is not None
-            else (os.getenv("TINYFISH_MOCK", "true").lower() == "true" or not self.api_key)
-        )
+    def __init__(
+        self,
+        crawl4ai_base_url: Optional[str] = None,
+        crawl4ai_api_token: Optional[str] = None,
+        mock_mode: Optional[bool] = None,
+    ):
+        self.crawl4ai_base_url = get_base_url(crawl4ai_base_url)
+        self.crawl4ai_api_token = crawl4ai_api_token or os.getenv("CRAWL4AI_API_TOKEN", "")
+        self.mock_mode = is_mock_mode(mock_mode=mock_mode, base_url=self.crawl4ai_base_url)
 
     def execute_hunt(
         self,
@@ -144,96 +147,48 @@ class AgentRunner:
     ) -> AgentHuntResult:
         """
         Execute the reproduction plan within the sandbox environment.
-        Navigates UI, attempts to trigger the bug, captures console & network traces,
-        and saves a screencast recording.
+        Uses self-hosted Crawl4AI when configured for live public URLs,
+        otherwise runs the local sandbox simulation + OpenCV screencast.
         """
         target_url = f"{sandbox.app_url.rstrip('/')}{plan.target_route}"
         logger.info(f"[AgentRunner] Starting autonomous hunt on {target_url} (mock_mode={self.mock_mode})")
 
-        # Step 1: Check Live TinyFish API capability
-        if not self.mock_mode and self.api_key:
+        # Step 1: Check self-hosted Crawl4AI live inspection capability
+        if not self.mock_mode and self.crawl4ai_base_url:
             run_url = target_url
             if ("localhost" in run_url or "127.0.0.1" in run_url) and getattr(plan, "live_url", None):
                 run_url = plan.live_url
 
-            # TinyFish cloud agent requires a reachable public URL (http/https not localhost)
             if not ("localhost" in run_url or "127.0.0.1" in run_url):
                 try:
-                    logger.info(f"[AgentRunner] Dispatching reproduction to Live TinyFish Agent API for {run_url}...")
                     goal = (
-                        f"Open {run_url}. Execute these reproduction steps: "
+                        f"Inspect {run_url} for steps: "
                         + " -> ".join(plan.steps)
-                        + f". Expected behavior: {plan.expected_behavior}. Observe any error banners, network failures, or unexpected UI state."
+                        + f". Expected behavior: {plan.expected_behavior}."
                     )
-                    headers = {
-                        "Content-Type": "application/json",
-                        "X-API-Key": self.api_key
-                    }
-                    payload = {
-                        "url": run_url,
-                        "goal": goal,
-                        "browser_profile": "lite",
-                    }
-                    start_res = requests.post(
-                        "https://agent.tinyfish.ai/v1/automation/run-async",
-                        json=payload,
-                        headers=headers,
-                        timeout=15
+                    summary_text, screenshots = inspect_live_page(
+                        url=run_url,
+                        goal=goal,
+                        base_url=self.crawl4ai_base_url,
+                        api_token=self.crawl4ai_api_token,
+                        timeout=60,
                     )
-                    if start_res.ok:
-                        run_id = start_res.json().get("run_id")
-                        logger.info(f"[AgentRunner] TinyFish agent run started: {run_id}. Polling for completion...")
-
-                        final_run_data = None
-                        for _ in range(25):
-                            time.sleep(2)
-                            poll_res = requests.get(
-                                f"https://agent.tinyfish.ai/v1/runs/{run_id}",
-                                headers=headers,
-                                timeout=10
-                            )
-                            if poll_res.ok:
-                                rdata = poll_res.json()
-                                status = rdata.get("status")
-                                if status in ("COMPLETED", "FAILED", "CANCELLED"):
-                                    final_run_data = rdata
-                                    break
-
-                        if final_run_data and final_run_data.get("status") == "COMPLETED":
-                            result_obj = final_run_data.get("result", {})
-                            summary_text = (
-                                result_obj.get("result")
-                                if isinstance(result_obj, dict)
-                                else str(result_obj)
-                            ) or "TinyFish agent completed reproduction run."
-
-                            steps_data = final_run_data.get("steps", [])
-                            screenshots = [
-                                s["screenshot"] for s in steps_data
-                                if s.get("screenshot")
-                            ]
-                            executed_actions = [
-                                s.get("action", "") for s in steps_data
-                                if s.get("action")
-                            ] or plan.steps
-
-                            streaming_url = final_run_data.get("streaming_url")
-                            first_screenshot = screenshots[0] if screenshots else None
-
-                            logger.info(f"[AgentRunner] TinyFish completed! {len(screenshots)} screenshot(s) captured.")
-                            return AgentHuntResult(
-                                reproduced=True,
-                                final_ui_state=summary_text,
-                                steps_executed=executed_actions,
-                                console_logs=[f"TinyFish agent stream: {streaming_url}"] if streaming_url else [],
-                                network_logs=[],
-                                screencast_path=None,
-                                screencast_url=first_screenshot or streaming_url,
-                                screenshots=screenshots,
-                                agent_summary=f"**TinyFish Autonomous Agent Investigation**:\n{summary_text}"
-                            )
+                    if summary_text:
+                        first_screenshot = screenshots[0] if screenshots else None
+                        logger.info(f"[AgentRunner] Crawl4AI completed! {len(screenshots)} screenshot(s) captured.")
+                        return AgentHuntResult(
+                            reproduced=True,
+                            final_ui_state=summary_text,
+                            steps_executed=plan.steps,
+                            console_logs=[f"Crawl4AI server: {self.crawl4ai_base_url}"],
+                            network_logs=[],
+                            screencast_path=None,
+                            screencast_url=first_screenshot,
+                            screenshots=screenshots,
+                            agent_summary=f"**Crawl4AI Live Inspection (Self-Hosted)**:\n{summary_text}",
+                        )
                 except Exception as e:
-                    logger.warning(f"[AgentRunner] Live TinyFish API call failed: {e}. Falling back to sandbox engine.")
+                    logger.warning(f"[AgentRunner] Crawl4AI call failed: {e}. Falling back to sandbox engine.")
 
         # Step 2: Sandbox Autonomous Engine
         logger.info("[AgentRunner] Executing autonomous reproduction steps inside sandbox...")

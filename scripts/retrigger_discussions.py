@@ -5,7 +5,7 @@ Idempotent, rate-limited bulk triage script for Turing-Agent.
 
 Scans open discussions in YASHK-arch/eventyay_Sandbox (specifically "Issue reports"),
 skips any discussion that Turing has already commented on, and triggers the full
-triage pipeline (Turing maintainer review + TinyFish cross-issue correlation report)
+triage pipeline (Turing maintainer review + RepoOwl cross-issue context report)
 with strict rate-limit pacing and exponential backoff.
 """
 
@@ -38,7 +38,6 @@ except ImportError:
     from repoowl_bridge import fetch_repoowl_insights, format_repoowl_context_report
 
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
-TINYFISH_API_KEY = os.getenv("TINYFISH_API_KEY", "")
 OWNER = "YASHK-arch"
 REPO = "eventyay_Sandbox"
 REPO_FULL = f"{OWNER}/{REPO}"
@@ -122,7 +121,7 @@ def get_target_discussions(category_filter: str = "Issue reports", max_count: in
         has_turing = False
         for c in d.get("comments", {}).get("nodes", []):
             body = c.get("body", "")
-            if "turing-bot" in body or "TinyFish" in body or "Turing" in c.get("author", {}).get("login", ""):
+            if "turing-bot" in body or "RepoOwl Cross-Issue Context" in body or "Turing" in c.get("author", {}).get("login", ""):
                 has_turing = True
                 break
                 
@@ -133,7 +132,7 @@ def get_target_discussions(category_filter: str = "Issue reports", max_count: in
 
 
 def triage_and_comment(discussion: dict) -> bool:
-    """Performs triage review and posts validation comment + TinyFish correlation report."""
+    """Performs triage review and posts validation comment + RepoOwl context report."""
     num = discussion["number"]
     title = discussion["title"]
     body = discussion.get("body", "") or "No description provided."
@@ -189,7 +188,7 @@ def triage_and_comment(discussion: dict) -> bool:
         return False
     print(f"    [Success] Validation comment posted successfully.")
 
-    # 4. Post Threaded TinyFish Correlation Report (if generated)
+    # 4. Post Threaded RepoOwl Context Report (if generated)
     if corr_comment and parent_comment_id:
         post_reply_mutation = """
         mutation($id: ID!, $body: String!, $replyTo: ID) {
@@ -204,7 +203,7 @@ def triage_and_comment(discussion: dict) -> bool:
         full_corr_body = "<!-- turing-bot -->\n\n" + corr_comment
         res2 = run_graphql(post_reply_mutation, {"id": node_id, "body": full_corr_body, "replyTo": parent_comment_id})
         if res2.get("data", {}).get("addDiscussionComment", {}).get("comment", {}).get("id"):
-            print(f"    [Success] Threaded TinyFish correlation report posted.")
+            print(f"    [Success] Threaded RepoOwl context report posted.")
 
     # Also add EYES reaction if not present
     eyes_mutation = """

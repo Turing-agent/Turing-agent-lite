@@ -215,19 +215,21 @@ function buildPullRequestBody(cfg, issue, resolveResult) {
     }
   }
 
-  let body = '## 🤖 Automated Fix — Turing-agent (powered by TinyFish)\n\n';
+  let body = '## 🤖 Automated Fix — Turing-Agent Lite (powered by Crawl4AI)\n\n';
   body += `> This PR was **automatically generated, coded, and verified** by [Turing-agent](https://github.com/Turing-agent) `;
   body += `to resolve Discussion [#${cfg.discussionNumber}](${cfg.discussionUrl}).\n\n`;
   body += `**Closes** #${issueNum}  \n`;
   body += `**Discussion**: [#${cfg.discussionNumber} — ${cfg.discussionTitle}](${cfg.discussionUrl})  \n`;
   body += `**Branch**: \`${resolveResult.branch_name || `issue-${issueNum}`}\`  \n\n`;
 
-  if (resolveResult.tinyfish_summary || (resolveResult.tinyfish_screenshots && resolveResult.tinyfish_screenshots.length > 0)) {
-    body += '---\n\n## 🐟 TinyFish Web Agent Live Verification\n\n';
+  const crawlSummary = resolveResult.crawl4ai_summary || resolveResult.tinyfish_summary;
+  const crawlScreenshots = resolveResult.crawl4ai_screenshots || resolveResult.tinyfish_screenshots || [];
+  if (crawlSummary || crawlScreenshots.length > 0) {
+    body += '---\n\n## 🕷️ Crawl4AI Live Verification\n\n';
     if (resolveResult.live_url) body += `**Target Website**: ${resolveResult.live_url}\n\n`;
-    if (resolveResult.tinyfish_summary) body += `> ${resolveResult.tinyfish_summary}\n\n`;
-    (resolveResult.tinyfish_screenshots || []).forEach((img, i) => {
-      body += `**Screenshot ${i + 1}**: [View Live Screenshot](${img})\n\n![TinyFish Verification Step ${i + 1}](${img})\n\n`;
+    if (crawlSummary) body += `> ${crawlSummary}\n\n`;
+    crawlScreenshots.forEach((img, i) => {
+      body += `**Screenshot ${i + 1}**: [View Live Screenshot](${img})\n\n![Crawl4AI Verification Step ${i + 1}](${img})\n\n`;
     });
   }
 
@@ -270,7 +272,7 @@ function buildPullRequestBody(cfg, issue, resolveResult) {
   body += `- 👤 **Discussion Author / Co-author**: @${author}\n`;
   body += `- 🏠 **Repository**: [${cfg.repoFullName}](${cfg.repoHtmlUrl})\n\n`;
   body += '---\n\n';
-  body += '_This PR contains AI-generated code changes by [Turing-agent](https://github.com/Turing-agent) powered by [TinyFish](https://tinyfish.ai). Please review carefully before merging._\n\n';
+  body += '_This PR contains AI-generated code changes by [Turing-Agent Lite](https://github.com/Turing-agent/Turing-agent-lite) powered by [Crawl4AI](https://github.com/unclecode/crawl4ai). Please review carefully before merging._\n\n';
   body += `Co-authored-by: ${author} <${author}@users.noreply.github.com>`;
 
   return body;
@@ -302,10 +304,11 @@ async function handleNewBugReport(cfg) {
     console.log(`Posted validation comment: ${posted.url || posted.commentId || 'ok'}`);
   }
 
-  if (triage.tinyfish_correlation_comment) {
+  const correlationComment = triage.correlation_comment || triage.tinyfish_correlation_comment;
+  if (correlationComment) {
     const reply = await addDiscussionComment(
       cfg.discussionNodeId,
-      triage.tinyfish_correlation_comment,
+      correlationComment,
       validationCommentId
     );
     console.log(`Posted correlation reply: ${reply.url || reply.commentId || 'ok'}`);

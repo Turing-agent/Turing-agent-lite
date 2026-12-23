@@ -10,9 +10,11 @@ services:
         value: "8000"
       - key: GROQ_API_KEY
         sync: false
-      - key: TINYFISH_API_KEY
-        sync: false
       - key: GITHUB_TOKEN
         sync: false
-      - key: TINYFISH_MOCK
+      - key: CRAWL4AI_BASE_URL
+        sync: false
+      - key: CRAWL4AI_API_TOKEN
+        sync: false
+      - key: CRAWL4AI_MOCK
         value: "false"

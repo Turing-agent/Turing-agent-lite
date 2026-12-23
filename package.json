@@ -1,7 +1,7 @@
 {
   "name": "turing-agent-lite",
   "version": "1.0.0",
-  "description": "Turing-Agent: Autonomous GitHub QA Maintainer & Bug Investigator powered by TinyFish",
+  "description": "Turing-Agent Lite: Autonomous GitHub QA Maintainer & Bug Investigator powered by self-hosted Crawl4AI",
   "main": "bin/turing.js",
   "scripts": {
     "dev": "vite frontend --host 0.0.0.0",
@@ -18,7 +18,7 @@
   },
   "keywords": [
     "turing-agent",
-    "tinyfish",
+    "crawl4ai",
     "github-agent",
     "autonomous-qa",
     "code-repair",

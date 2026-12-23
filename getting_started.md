@@ -17,7 +17,7 @@ Before getting started, ensure you have installed and authenticated:
 - **ngrok**: For exposing your local backend server to cloud webhooks
 - **API Keys**:
   - [Groq API Key](https://console.groq.com/) (for high-speed LLM reasoning and intent parsing)
-  - [TinyFish API Key](https://agent.tinyfish.ai/) (for live browser automation & web scraping)
+  - [Self-Hosted Crawl4AI](crawl4ai/README.md) (unlimited open-source web scraping & screenshots, replaces TinyFish)
   - GitHub Personal Access Token (PAT) for the `Turing-agent` account
 
 ---
@@ -47,9 +47,10 @@ Create a `.env` file in the project root:
 GROQ_API_KEY=gsk_your_groq_api_key_here
 GROQ_MODEL=openai/gpt-oss-120b
 
-# TinyFish Agent Configuration
-TINYFISH_API_KEY=sk-tinyfish_your_key_here
-TINYFISH_MOCK=false
+# Crawl4AI Configuration (Self-Hosted — replaces TinyFish, unlimited)
+CRAWL4AI_BASE_URL=http://localhost:11235
+CRAWL4AI_API_TOKEN=your_crawl4ai_bearer_token
+CRAWL4AI_MOCK=false
 
 # GitHub Integration
 GITHUB_TOKEN=ghp_your_github_token_here
@@ -82,9 +83,10 @@ To make Turing-Agent run 100% autonomously in the cloud without requiring your c
 4. Set Environment to **Docker** (it automatically uses the included `Dockerfile`).
 5. Configure Environment Variables:
    - `GROQ_API_KEY`: Your Groq API key
-   - `TINYFISH_API_KEY`: Your TinyFish API key
+   - `CRAWL4AI_BASE_URL`: Your self-hosted Crawl4AI server URL (see `crawl4ai/README.md`)
+   - `CRAWL4AI_API_TOKEN`: Bearer token matching your Crawl4AI server
    - `GITHUB_TOKEN`: Your GitHub token
-   - `TINYFISH_MOCK`: `false`
+   - `CRAWL4AI_MOCK`: `false`
 6. Copy your production URL (e.g., `https://turing-backend.onrender.com`).
 7. Run self-hosted **Activepieces** (`activepieces/setup.ps1` or `activepieces/setup.sh`), set `TURING_BACKEND_URL` in `activepieces/.env`, and run `python scripts/sync_activepieces_flows.py` (or `python scripts/switch_backend_url.py https://your-render-url --sync`).
 
